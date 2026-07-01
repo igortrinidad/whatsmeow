@@ -26,6 +26,7 @@ import (
 	"go.mau.fi/whatsmeow/util/gcmutil"
 	"go.mau.fi/whatsmeow/util/hkdfutil"
 	"go.mau.fi/whatsmeow/util/keys"
+	"go.mau.fi/whatsmeow/util/webauthnutil"
 )
 
 type passkeyLinkingCache struct {
@@ -72,6 +73,20 @@ func (cli *Client) handlePasskeyNotification(ctx context.Context, node *waBinary
 	})
 	cli.Store.AdvSecretKey = random.Bytes(32)
 	cli.dispatchEvent(&events.PairPasskeyRequest{PublicKey: pubKey})
+}
+
+// SendGeneratedPasskeyResponse answers a passkey request by generating the WebAuthn
+// assertion locally with the given credential (see [webauthnutil.Credential]) and
+// sending it to the server. This should be called after receiving an
+// [*events.PairPasskeyRequest] when the credential's private key is available
+// locally (e.g. imported from a password manager export), allowing headless
+// clients to complete the pairing without an external authenticator.
+func (cli *Client) SendGeneratedPasskeyResponse(ctx context.Context, cred *webauthnutil.Credential, pubKey *types.WebAuthnPublicKey) error {
+	passkeyResp, err := webauthnutil.GenerateAssertionResponse(cred, pubKey, "")
+	if err != nil {
+		return fmt.Errorf("failed to generate WebAuthn assertion: %w", err)
+	}
+	return cli.SendPasskeyResponse(ctx, passkeyResp)
 }
 
 // SendPasskeyResponse sends a WebAuthn response from the authenticator to the server.
